@@ -1,6 +1,7 @@
 # Revi demo: revisor de expedientes contra la OGUC
 
 [![CI](https://github.com/YhonaPeguero/revi-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/YhonaPeguero/revi-demo/actions/workflows/ci.yml)
+[![Open In Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/YhonaPeguero/revi-demo/blob/main/demo.ipynb)
 
 Un agente pequeño, en Python, que lee un documento de un expediente de edificación, verifica una norma concreta de la OGUC y devuelve observaciones estructuradas más un borrador de acta, en el estilo de lo que hace Norman en Revi para las DOM.
 
@@ -84,6 +85,8 @@ uv run python scripts/run_demo.py
 Deja en `evidencia/` un `reporte.md` (fecha, modo LLM, tests, veredicto por muestra, tabla de hallazgos y texto del acta), las respuestas JSON y el resultado de pytest. Termina con código 1 si algo falla. Si `REVI_LLM_MODEL` y la API key del proveedor están definidas, usa el LLM real; si no, el modo mock.
 
 En cada push, GitHub Actions corre el mismo script, muestra el reporte en el resumen del job y sube `evidencia/` como artifact.
+
+Sin instalar nada: el notebook `demo.ipynb` (botón **Open in Colab**) clona el repo, corre el mismo script y muestra el reporte. Si agregas `GOOGLE_API_KEY` en los Secretos de Colab, usa Gemini en lugar del modo mock.
 
 ### Con un LLM real
 
