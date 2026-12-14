@@ -88,6 +88,8 @@ En cada push, GitHub Actions corre el mismo script, muestra el reporte en el res
 
 Sin instalar nada: el notebook `demo.ipynb` (botón **Open in Colab**) clona el repo, corre el mismo script y muestra el reporte. Si agregas `GOOGLE_API_KEY` en los Secretos de Colab, usa Gemini en lugar del modo mock.
 
+Última corrida con LLM real (14/12/2026, `google_genai:gemini-3.6-flash`): 16/16 tests y las 2 muestras con el resultado esperado. Detectó el Dormitorio 2 a 2,25 m y el estar-comedor bajo viga a 1,95 m, y dejó el altillo bajo techumbre inclinada como punto a verificar.
+
 ### Con un LLM real
 
 Por defecto corre en modo `mock`, sin API key. Para usar un modelo real:
@@ -110,7 +112,7 @@ jq -Rs '{expediente: "DOM-2026-0142", titulo: "EETT Vivienda Los Aromos", conten
   | curl -s -X POST localhost:8000/revisiones -H 'Content-Type: application/json' -d @-
 ```
 
-Respuesta real (resumida):
+Respuesta en modo mock, sin API key (resumida):
 
 ```json
 {
@@ -168,5 +170,5 @@ Puntos a verificar por el revisor:
 ## Límites
 
 - El modo offline solo lee el cuadro de recintos en formato tabla Markdown.
-- El adaptador `LangChainLLM` está escrito y tipado, pero los tests corren en modo mock; no está probado contra un proveedor real.
+- Los tests y el CI corren en modo mock. El adaptador `LangChainLLM` está probado con Gemini 3.6 Flash desde Colab, no con otros proveedores.
 - Los documentos de `samples/` son ficticios.
