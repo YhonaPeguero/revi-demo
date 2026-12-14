@@ -1,0 +1,154 @@
+# Revi demo: revisor de expedientes contra la OGUC
+
+Un agente pequeño, en Python, que lee un documento de un expediente de edificación, verifica una norma concreta de la OGUC y devuelve observaciones estructuradas más un borrador de acta, en el estilo de lo que hace Norman en Revi para las DOM.
+
+Stack: **FastAPI**, **LangGraph**, **Pydantic v2**, **pytest**. Corre sin API key (modo offline) y acepta cualquier LLM soportado por LangChain cambiando una variable de entorno.
+
+## Qué verifica
+
+**Artículo 4.1.1 de la OGUC**, altura mínima de los locales habitables:
+
+- Altura de piso a cielo, en obra terminada: **2,30 m** mínimo.
+- Altura libre bajo vigas o instalaciones horizontales: **2,00 m** mínimo.
+- Excepción: áreas menores bajo techumbres inclinadas. El agente no la resuelve solo; la deja como punto a verificar por el revisor.
+
+Fuentes: texto del artículo y su historia en el [Decreto 28 de 2015 (BCN)](https://www.bcn.cl/leychile/navegar?idNorma=1078876), que confirma que la cifra vigente es 2,30 m desde el DS 217 de 2002; los 2,00 m bajo vigas, en la cartilla de Informe Favorable del MINVU (sección 4.1, Condiciones de habitabilidad).
+
+Elegí esta norma porque se puede verificar solo con datos del documento (el cuadro de recintos de las EETT) y porque es una observación típica en un acta real.
+
+## Por qué se relaciona con Revi
+
+Norman marca incumplimientos contra la norma y redacta el acta de observaciones. Esta demo reproduce ese flujo a escala mínima, con una decisión de diseño que me parece central para un producto así:
+
+> **El LLM extrae y redacta, pero no decide.** Si un recinto cumple o no lo define código determinista. El recinto y el artículo de cada observación salen del hallazgo, no del modelo. Así un error de redacción del LLM no puede convertirse en una observación falsa, y cada observación es auditable. Hay un test que lo comprueba con un LLM simulado que "alucina" un artículo.
+
+## Arquitectura
+
+```mermaid
+graph TD
+    START([inicio]) --> extraer
+    extraer["extraer<br/>cuadro de recintos (LLM o parser)"] --> verificar
+    verificar["verificar<br/>regla Art. 4.1.1 (determinista)"] -.->|hay hallazgos| redactar
+    verificar -.->|sin hallazgos| acta
+    redactar["redactar<br/>texto de cada observación (LLM o plantilla)"] --> acta
+    acta["acta<br/>borrador del acta (determinista)"] --> END([fin])
+```
+
+```
+src/revi_demo/
+  models.py           Modelos Pydantic del dominio (Recinto, Hallazgo, Observacion, Acta)
+  rules/oguc_4_1_1.py Regla determinista, con el texto de la norma y sus fuentes
+  extraction.py       Parser del cuadro de recintos (modo offline)
+  llm.py              Puerto LLMBackend y dos adaptadores: MockLLM y LangChainLLM
+  graph.py            Grafo LangGraph de 4 nodos con salto condicional
+  api.py              FastAPI: POST /revisiones, GET /salud
+  config.py           Configuración por variables de entorno
+samples/              Una EETT que cumple y una que no
+tests/                16 tests: regla, extracción, grafo y API
+```
+
+Cada regla nueva es un módulo en `rules/` con una función `evaluar(recintos) -> ResultadoRegla`. El grafo no cambia.
+
+## Cómo correrlo
+
+Con [uv](https://docs.astral.sh/uv/):
+
+```bash
+uv sync
+uv run pytest -q
+uv run uvicorn revi_demo.api:app --reload
+```
+
+Con pip:
+
+```bash
+python -m venv .venv && source .venv/bin/activate
+pip install -e . pytest httpx
+pytest -q
+uvicorn revi_demo.api:app --reload
+```
+
+La documentación interactiva queda en `http://localhost:8000/docs`.
+
+### Con un LLM real
+
+Por defecto corre en modo `mock`, sin API key. Para usar un modelo real:
+
+```bash
+uv sync --extra llm
+uv pip install langchain-anthropic        # o langchain-openai, etc.
+export ANTHROPIC_API_KEY=...
+export REVI_LLM_MODEL="anthropic:<nombre-del-modelo>"
+uv run uvicorn revi_demo.api:app
+```
+
+`REVI_LLM_MODEL` acepta el formato `proveedor:modelo` de `init_chat_model` de LangChain. En ese modo la extracción acepta texto libre, no solo tablas.
+
+## Ejemplo
+
+```bash
+jq -Rs '{expediente: "DOM-2026-0142", titulo: "EETT Vivienda Los Aromos", contenido: .}' \
+  samples/eett_no_cumple.md \
+  | curl -s -X POST localhost:8000/revisiones -H 'Content-Type: application/json' -d @-
+```
+
+Respuesta real (resumida):
+
+```json
+{
+  "modo_llm": "mock",
+  "hallazgos": [
+    {"recinto": "Estar-comedor", "requisito": "altura_bajo_viga",
+     "valor_medido_m": 1.95, "minimo_exigido_m": 2.0, "articulo": "Art. 4.1.1 OGUC"},
+    {"recinto": "Dormitorio 2", "requisito": "altura_piso_cielo",
+     "valor_medido_m": 2.25, "minimo_exigido_m": 2.3, "articulo": "Art. 4.1.1 OGUC"}
+  ],
+  "acta": {
+    "resultado": "con_observaciones",
+    "observaciones": [
+      {
+        "numero": 2,
+        "recinto": "Dormitorio 2",
+        "articulo": "Art. 4.1.1 OGUC",
+        "incumplimiento": "El recinto Dormitorio 2 declara una altura de piso a cielo de 2,25 m, inferior al mínimo de 2,30 m.",
+        "fundamento": "El Art. 4.1.1 OGUC exige para locales habitables una altura de piso a cielo mínima de 2,30 m.",
+        "correccion": "Ajustar el proyecto para que la altura de piso a cielo del recinto Dormitorio 2 sea igual o superior a 2,30 m, o justificar su clasificación como local no habitable, y actualizar planos y EETT."
+      }
+    ],
+    "advertencias": [
+      "Estudio altillo: se declara bajo techumbre inclinada (excepción del Art. 4.1.1 OGUC). Verificar en planos que se trate de un área menor del recinto."
+    ]
+  }
+}
+```
+
+El campo `acta.texto` trae el borrador listo para copiar:
+
+```
+ACTA DE OBSERVACIONES (borrador)
+Expediente: DOM-2026-0142
+Documento revisado: EETT Vivienda Los Aromos
+Norma verificada: Art. 4.1.1 OGUC
+
+1. Estar-comedor (Art. 4.1.1 OGUC)
+   Incumplimiento: ... 1,95 m, inferior al mínimo de 2,00 m.
+2. Dormitorio 2 (Art. 4.1.1 OGUC)
+   Incumplimiento: ... 2,25 m, inferior al mínimo de 2,30 m.
+
+Puntos a verificar por el revisor:
+- Estudio altillo: se declara bajo techumbre inclinada ...
+```
+
+## Qué haría después
+
+1. **OGUC completa en ChromaDB.** Indexar la OGUC y las circulares DDU por artículo, para que el nodo `redactar` cite el texto exacto recuperado y no una constante.
+2. **Más reglas.** Las del Título 4 que se verifican con datos del expediente: superficies mínimas, anchos de escaleras y pasillos, carga de ocupación. Cada una como un módulo en `rules/`.
+3. **Evals.** Un set de expedientes reales anonimizados con las observaciones que hizo la DOM, para medir precisión y cobertura de la extracción y de las reglas en cada cambio de prompt o de modelo.
+4. **Revisión humana en el grafo.** Un `interrupt` de LangGraph antes de emitir el acta, para que el revisor apruebe o edite cada observación, con un checkpointer persistente.
+5. **Observabilidad.** Trazas por nodo y eventos de producto (por ejemplo en PostHog) para saber qué observaciones acepta el revisor y cuáles descarta.
+
+## Límites
+
+- El modo offline solo lee el cuadro de recintos en formato tabla Markdown.
+- El adaptador `LangChainLLM` está escrito y tipado, pero los tests corren en modo mock; no está probado contra un proveedor real.
+- Los documentos de `samples/` son ficticios.
