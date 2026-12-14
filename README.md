@@ -1,5 +1,7 @@
 # Revi demo: revisor de expedientes contra la OGUC
 
+[![CI](https://github.com/YhonaPeguero/revi-demo/actions/workflows/ci.yml/badge.svg)](https://github.com/YhonaPeguero/revi-demo/actions/workflows/ci.yml)
+
 Un agente pequeño, en Python, que lee un documento de un expediente de edificación, verifica una norma concreta de la OGUC y devuelve observaciones estructuradas más un borrador de acta, en el estilo de lo que hace Norman en Revi para las DOM.
 
 Stack: **FastAPI**, **LangGraph**, **Pydantic v2**, **pytest**. Corre sin API key (modo offline) y acepta cualquier LLM soportado por LangChain cambiando una variable de entorno.
@@ -44,6 +46,7 @@ src/revi_demo/
   api.py              FastAPI: POST /revisiones, GET /salud
   config.py           Configuración por variables de entorno
 samples/              Una EETT que cumple y una que no
+scripts/run_demo.py   Genera la evidencia (tests + revisión de las muestras)
 tests/                16 tests: regla, extracción, grafo y API
 ```
 
@@ -69,6 +72,18 @@ uvicorn revi_demo.api:app --reload
 ```
 
 La documentación interactiva queda en `http://localhost:8000/docs`.
+
+### Evidencia automática
+
+Un solo comando corre los tests, envía cada documento de `samples/` a `POST /revisiones` y compara el resultado con el esperado (`*_cumple` sin observaciones, `*_no_cumple` con observaciones):
+
+```bash
+uv run python scripts/run_demo.py
+```
+
+Deja en `evidencia/` un `reporte.md` (fecha, modo LLM, tests, veredicto por muestra, tabla de hallazgos y texto del acta), las respuestas JSON y el resultado de pytest. Termina con código 1 si algo falla. Si `REVI_LLM_MODEL` y la API key del proveedor están definidas, usa el LLM real; si no, el modo mock.
+
+En cada push, GitHub Actions corre el mismo script, muestra el reporte en el resumen del job y sube `evidencia/` como artifact.
 
 ### Con un LLM real
 
