@@ -1,8 +1,9 @@
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 
 from revi_demo.config import Settings
+from revi_demo.extraction import TablaInvalida
 from revi_demo.graph import build_review_graph
 from revi_demo.llm import LLMBackend, build_llm
 from revi_demo.models import DocumentoExpediente, RevisionResponse
@@ -25,7 +26,10 @@ def create_app(llm: LLMBackend | None = None) -> FastAPI:
     @app.post("/revisiones")
     def revisar(documento: DocumentoExpediente, request: Request) -> RevisionResponse:
         # Endpoint síncrono: FastAPI lo corre en un threadpool, así las llamadas al LLM no bloquean el loop.
-        state = request.app.state.graph.invoke({"documento": documento})
+        try:
+            state = request.app.state.graph.invoke({"documento": documento})
+        except TablaInvalida as error:
+            raise HTTPException(status_code=422, detail=str(error)) from error
         return RevisionResponse(
             modo_llm=request.app.state.llm_name,
             recintos=state["recintos"],

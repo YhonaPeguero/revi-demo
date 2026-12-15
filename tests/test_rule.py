@@ -5,11 +5,18 @@ from revi_demo.rules import oguc_4_1_1
 
 
 def recinto(altura: float, viga: float | None = None, **kw) -> Recinto:
-    return Recinto(nombre="R", tipo=kw.pop("tipo", TipoRecinto.HABITABLE),
-                   altura_piso_cielo_m=altura, altura_bajo_viga_m=viga, **kw)
+    return Recinto(
+        nombre="R",
+        tipo=kw.pop("tipo", TipoRecinto.HABITABLE),
+        altura_piso_cielo_m=altura,
+        altura_bajo_viga_m=viga,
+        **kw,
+    )
 
 
-@pytest.mark.parametrize("altura, incumple", [(2.30, False), (2.3000001, False), (2.29, True), (2.50, False)])
+@pytest.mark.parametrize(
+    "altura, incumple", [(2.30, False), (2.3000001, False), (2.29, True), (2.50, False)]
+)
 def test_altura_piso_cielo_en_el_limite(altura, incumple):
     assert bool(oguc_4_1_1.evaluar([recinto(altura)]).hallazgos) is incumple
 

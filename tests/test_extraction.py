@@ -13,3 +13,10 @@ def test_parsea_cuadro_con_decimales_con_coma(eett_no_cumple):
 
 def test_texto_sin_tabla_no_devuelve_recintos():
     assert parse_room_table("Memoria explicativa sin cuadro de recintos.") == []
+
+
+def test_acepta_unidad_en_metros_y_viga_vacia():
+    tabla = "| Recinto | Tipo | Piso a cielo | Viga |\n| Sala | Habitable | 2.40 m | |"
+    [sala] = parse_room_table(tabla)
+    assert sala.altura_piso_cielo_m == 2.4
+    assert sala.altura_bajo_viga_m is None

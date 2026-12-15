@@ -5,7 +5,7 @@ from typing import TypedDict
 from langgraph.graph import END, START, StateGraph
 
 from revi_demo.llm import LLMBackend
-from revi_demo.models import Acta, DocumentoExpediente, Hallazgo, Observacion, Recinto, TipoRecinto
+from revi_demo.models import Acta, DocumentoExpediente, Hallazgo, Observacion, Recinto
 from revi_demo.redaccion import redactar_observacion
 from revi_demo.rules import oguc_4_1_1
 
@@ -13,6 +13,7 @@ from revi_demo.rules import oguc_4_1_1
 class ReviewState(TypedDict, total=False):
     documento: DocumentoExpediente
     recintos: list[Recinto]
+    recintos_evaluados: int
     hallazgos: list[Hallazgo]
     advertencias: list[str]
     observaciones: list[Observacion]
@@ -25,11 +26,16 @@ def build_review_graph(llm: LLMBackend):
 
     def verificar(state: ReviewState) -> ReviewState:
         resultado = oguc_4_1_1.evaluar(state["recintos"])
-        return {"hallazgos": resultado.hallazgos, "advertencias": resultado.advertencias}
+        return {
+            "recintos_evaluados": resultado.recintos_evaluados,
+            "hallazgos": resultado.hallazgos,
+            "advertencias": resultado.advertencias,
+        }
 
     def redactar(state: ReviewState) -> ReviewState:
         observaciones = [
-          redactar_observacion(i, h) for i, h in enumerate(state["hallazgos"], start=1)
+            redactar_observacion(numero, hallazgo)
+            for numero, hallazgo in enumerate(state["hallazgos"], start=1)
         ]
         return {"observaciones": observaciones}
 
@@ -56,11 +62,13 @@ def _assemble_acta(state: ReviewState) -> Acta:
     doc = state["documento"]
     observaciones = state.get("observaciones", [])
     advertencias = list(state.get("advertencias", []))
-    habitables = [r for r in state.get("recintos", []) if r.tipo is TipoRecinto.HABITABLE]
 
-    if not habitables:
+    if state["recintos_evaluados"] == 0:
         resultado = "no_evaluable"
-        advertencias.append("No se encontraron locales habitables con altura declarada en el documento.")
+        if not advertencias:
+            advertencias.append(
+                "No se encontraron locales habitables con altura declarada en el documento."
+            )
     elif observaciones:
         resultado = "con_observaciones"
     else:
@@ -83,6 +91,8 @@ def _assemble_acta(state: ReviewState) -> Acta:
             ]
     elif resultado == "sin_observaciones":
         lineas.append("Sin observaciones respecto de la norma verificada.")
+    else:
+        lineas.append("No hay recintos que puedan evaluarse automáticamente.")
     if advertencias:
         lineas += ["", "Puntos a verificar por el revisor:"] + [f"- {a}" for a in advertencias]
 

@@ -51,7 +51,7 @@ src/revi_demo/
   config.py           Configuración por variables de entorno
 samples/              Una EETT que cumple y una que no
 scripts/run_demo.py   Genera la evidencia (tests + revisión de las muestras)
-tests/                17 tests: regla, extracción, grafo y API
+tests/                Pruebas de regla, extracción, grafo y API
 ```
 
 Cada regla nueva es un módulo en `rules/` con una función `evaluar(recintos) -> ResultadoRegla`. El grafo no cambia.
@@ -169,6 +169,14 @@ Puntos a verificar por el revisor:
 3. **Evals.** Un set de expedientes reales anonimizados con las observaciones que hizo la DOM, para medir precisión y cobertura de la extracción y de las reglas en cada cambio de prompt o de modelo.
 4. **Revisión humana en el grafo.** Un `interrupt` de LangGraph antes de emitir el acta, para que el revisor apruebe o edite cada observación, con un checkpointer persistente.
 5. **Observabilidad.** Trazas por nodo y eventos de producto (por ejemplo en PostHog) para saber qué observaciones acepta el revisor y cuáles descarta.
+
+## Validación de entradas
+
+En modo offline, usa una tabla como la de `samples/`. Indica el tipo de recinto (`habitable` o `no habitable`) y las alturas positivas en metros, con punto o coma decimal. Si no hay viga, deja la celda vacía o escribe `-`.
+
+- Una fila incompleta o una altura inválida devuelve HTTP 422 con el número de fila de datos. Así se evita emitir un acta parcial.
+- Si todos los recintos habitables requieren revisar la techumbre inclinada, el resultado es `no_evaluable`. El acta indica qué revisar.
+- Si algunos recintos sí se pudieron evaluar, consulta también las advertencias del acta.
 
 ## Límites
 

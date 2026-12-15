@@ -21,6 +21,7 @@ ALTURA_MIN_BAJO_VIGA_M = 2.00
 
 @dataclass
 class ResultadoRegla:
+    recintos_evaluados: int = 0
     hallazgos: list[Hallazgo] = field(default_factory=list)
     advertencias: list[str] = field(default_factory=list)
 
@@ -36,6 +37,7 @@ def evaluar(recintos: list[Recinto]) -> ResultadoRegla:
                 "Verificar en planos que se trate de un área menor del recinto."
             )
             continue
+        resultado.recintos_evaluados += 1
         if _menor(r.altura_piso_cielo_m, ALTURA_MIN_PISO_CIELO_M):
             resultado.hallazgos.append(
                 Hallazgo(
@@ -46,7 +48,9 @@ def evaluar(recintos: list[Recinto]) -> ResultadoRegla:
                     articulo=ARTICULO,
                 )
             )
-        if r.altura_bajo_viga_m is not None and _menor(r.altura_bajo_viga_m, ALTURA_MIN_BAJO_VIGA_M):
+        if r.altura_bajo_viga_m is not None and _menor(
+            r.altura_bajo_viga_m, ALTURA_MIN_BAJO_VIGA_M
+        ):
             resultado.hallazgos.append(
                 Hallazgo(
                     recinto=r.nombre,

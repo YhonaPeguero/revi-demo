@@ -15,7 +15,7 @@ import os
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from fastapi.testclient import TestClient
@@ -38,12 +38,21 @@ def esperado(nombre: str) -> str | None:
 def correr_tests() -> dict:
     junit = OUT / "pytest.xml"
     proc = subprocess.run(
-        [sys.executable, "-m", "pytest", "-q", f"--junitxml={junit}"], cwd=ROOT, capture_output=True, text=True
+        [sys.executable, "-m", "pytest", "-q", f"--junitxml={junit}"],
+        cwd=ROOT,
+        check=False,
+        capture_output=True,
+        text=True,
     )
     (OUT / "pytest.txt").write_text(proc.stdout + proc.stderr, encoding="utf-8")
     suite = ET.parse(junit).getroot().find("testsuite")
     total, fallas = int(suite.get("tests")), int(suite.get("failures")) + int(suite.get("errors"))
-    return {"total": total, "fallas": fallas, "segundos": float(suite.get("time")), "ok": proc.returncode == 0}
+    return {
+        "total": total,
+        "fallas": fallas,
+        "segundos": float(suite.get("time")),
+        "ok": proc.returncode == 0,
+    }
 
 
 def revisar_muestras() -> tuple[str, list[dict]]:
@@ -51,24 +60,35 @@ def revisar_muestras() -> tuple[str, list[dict]]:
     with TestClient(create_app()) as client:
         modo = client.get("/salud").json()["modo_llm"]
         for archivo in sorted(SAMPLES.glob("*.md")):
-            payload = {"expediente": archivo.stem, "titulo": archivo.name, "contenido": archivo.read_text(encoding="utf-8")}
+            payload = {
+                "expediente": archivo.stem,
+                "titulo": archivo.name,
+                "contenido": archivo.read_text(encoding="utf-8"),
+            }
             resp = client.post("/revisiones", json=payload)
             body = resp.json()
             (OUT / "respuestas" / f"{archivo.stem}.json").write_text(
                 json.dumps(body, ensure_ascii=False, indent=2), encoding="utf-8"
             )
-            obtenido = body["acta"]["resultado"] if resp.status_code == 200 else f"HTTP {resp.status_code}"
+            obtenido = (
+                body["acta"]["resultado"] if resp.status_code == 200 else f"HTTP {resp.status_code}"
+            )
             exp = esperado(archivo.stem)
             resultados.append(
-                {"muestra": archivo.name, "esperado": exp, "obtenido": obtenido,
-                 "ok": exp is None or exp == obtenido, "body": body}
+                {
+                    "muestra": archivo.name,
+                    "esperado": exp,
+                    "obtenido": obtenido,
+                    "ok": exp is None or exp == obtenido,
+                    "body": body,
+                }
             )
     return modo, resultados
 
 
 def reporte(tests: dict, modo: str, muestras: list[dict]) -> tuple[str, bool]:
     ok = tests["ok"] and all(m["ok"] for m in muestras)
-    fecha = datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    fecha = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
     lineas = [
         "# Evidencia de la demo",
         "",
@@ -82,7 +102,10 @@ def reporte(tests: dict, modo: str, muestras: list[dict]) -> tuple[str, bool]:
         "| Muestra | Esperado | Obtenido | OK |",
         "|---|---|---|---|",
     ]
-    lineas += [f"| {m['muestra']} | {m['esperado'] or 'n/a'} | {m['obtenido']} | {'sí' if m['ok'] else 'no'} |" for m in muestras]
+    lineas += [
+        f"| {m['muestra']} | {m['esperado'] or 'n/a'} | {m['obtenido']} | {'sí' if m['ok'] else 'no'} |"
+        for m in muestras
+    ]
     for m in muestras:
         acta = m["body"].get("acta")
         if not acta:
@@ -90,7 +113,10 @@ def reporte(tests: dict, modo: str, muestras: list[dict]) -> tuple[str, bool]:
         lineas += ["", f"## {m['muestra']}", ""]
         hallazgos = m["body"]["hallazgos"]
         if hallazgos:
-            lineas += ["| Recinto | Requisito | Medido (m) | Mínimo (m) | Artículo |", "|---|---|---|---|---|"]
+            lineas += [
+                "| Recinto | Requisito | Medido (m) | Mínimo (m) | Artículo |",
+                "|---|---|---|---|---|",
+            ]
             lineas += [
                 f"| {h['recinto']} | {h['requisito']} | {h['valor_medido_m']:.2f} | {h['minimo_exigido_m']:.2f} | {h['articulo']} |"
                 for h in hallazgos

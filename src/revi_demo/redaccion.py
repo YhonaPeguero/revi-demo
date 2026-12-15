@@ -8,24 +8,26 @@ _REQUISITO = {
 }
 
 
-def redactar_observacion(numero: int, h: Hallazgo) -> Observacion:
-  requisito = _REQUISITO[h.requisito]
-  return Observacion(
-    numero=numero,
-    recinto=h.recinto,
-    articulo=h.articulo,
-    incumplimiento=(
-      f"El recinto {h.recinto} declara una {requisito} de {_m(h.valor_medido_m)}, "
-      f"inferior al mínimo de {_m(h.minimo_exigido_m)}."
-    ),
-    fundamento=f"El {h.articulo} exige para locales habitables una {requisito} mínima de {_m(h.minimo_exigido_m)}.",
-    correccion=(
-      f"Ajustar el proyecto para que la {requisito} del recinto {h.recinto} sea igual o "
-      f"superior a {_m(h.minimo_exigido_m)}, o justificar su clasificación como local no habitable, "
-      "y actualizar planos y EETT."
-    ),
-  )
+def redactar_observacion(numero: int, hallazgo: Hallazgo) -> Observacion:
+    requisito = _REQUISITO[hallazgo.requisito]
+    medida = _metros(hallazgo.valor_medido_m)
+    minimo = _metros(hallazgo.minimo_exigido_m)
+    return Observacion(
+        numero=numero,
+        recinto=hallazgo.recinto,
+        articulo=hallazgo.articulo,
+        incumplimiento=(
+            f"El recinto {hallazgo.recinto} declara una {requisito} de {medida}, "
+            f"inferior al mínimo de {minimo}."
+        ),
+        fundamento=f"El {hallazgo.articulo} exige para locales habitables una {requisito} mínima de {minimo}.",
+        correccion=(
+            f"Ajustar el proyecto para que la {requisito} del recinto {hallazgo.recinto} sea igual o "
+            f"superior a {minimo}, o justificar su clasificación como local no habitable, "
+            "y actualizar planos y EETT."
+        ),
+    )
 
 
-def _m(valor: float) -> str:
-  return f"{valor:.2f} m".replace(".", ",")
+def _metros(valor: float) -> str:
+    return f"{valor:.2f} m".replace(".", ",")
