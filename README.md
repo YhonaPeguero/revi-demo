@@ -23,7 +23,9 @@ Elegí esta norma porque se puede verificar solo con datos del documento (el cua
 
 Norman marca incumplimientos contra la norma y redacta el acta de observaciones. Esta demo reproduce ese flujo a escala mínima, con una decisión de diseño que me parece central para un producto así:
 
-> **El LLM extrae y redacta, pero no decide.** Si un recinto cumple o no lo define código determinista. El recinto y el artículo de cada observación salen del hallazgo, no del modelo. Así un error de redacción del LLM no puede convertirse en una observación falsa, y cada observación es auditable. Hay un test que lo comprueba con un LLM simulado que "alucina" un artículo.
+> **El modelo extrae los datos de los recintos.** La regla compara las alturas y una plantilla genera el incumplimiento, el fundamento y la corrección a partir de cada hallazgo. El artículo y las medidas del acta se pueden contrastar con el JSON sin otra llamada al modelo.
+
+Una extracción errónea puede producir un hallazgo incorrecto. El revisor debe contrastar los datos con el expediente original. Las pruebas verifican los dos tipos de altura y fallan si el grafo intenta delegar la redacción al modelo.
 
 ## Arquitectura
 
@@ -33,7 +35,7 @@ graph TD
     extraer["extraer<br/>cuadro de recintos (LLM o parser)"] --> verificar
     verificar["verificar<br/>regla Art. 4.1.1 (determinista)"] -.->|hay hallazgos| redactar
     verificar -.->|sin hallazgos| acta
-    redactar["redactar<br/>texto de cada observación (LLM o plantilla)"] --> acta
+    redactar["redactar<br/>plantilla por hallazgo"] --> acta
     acta["acta<br/>borrador del acta (determinista)"] --> END([fin])
 ```
 
@@ -43,12 +45,13 @@ src/revi_demo/
   rules/oguc_4_1_1.py Regla determinista, con el texto de la norma y sus fuentes
   extraction.py       Parser del cuadro de recintos (modo offline)
   llm.py              Puerto LLMBackend y dos adaptadores: MockLLM y LangChainLLM
+  redaccion.py        Plantillas deterministas para las observaciones
   graph.py            Grafo LangGraph de 4 nodos con salto condicional
   api.py              FastAPI: POST /revisiones, GET /salud
   config.py           Configuración por variables de entorno
 samples/              Una EETT que cumple y una que no
 scripts/run_demo.py   Genera la evidencia (tests + revisión de las muestras)
-tests/                16 tests: regla, extracción, grafo y API
+tests/                17 tests: regla, extracción, grafo y API
 ```
 
 Cada regla nueva es un módulo en `rules/` con una función `evaluar(recintos) -> ResultadoRegla`. El grafo no cambia.
@@ -88,7 +91,7 @@ En cada push, GitHub Actions corre el mismo script, muestra el reporte en el res
 
 Sin instalar nada: el notebook `demo.ipynb` (botón **Open in Colab**) clona el repo, corre el mismo script y muestra el reporte. Si agregas `GOOGLE_API_KEY` en los Secretos de Colab, usa Gemini en lugar del modo mock.
 
-Última corrida con LLM real (14/12/2026, `google_genai:gemini-3.6-flash`): 16/16 tests y las 2 muestras con el resultado esperado. Detectó el Dormitorio 2 a 2,25 m y el estar-comedor bajo viga a 1,95 m, y dejó el altillo bajo techumbre inclinada como punto a verificar.
+Corrida histórica con LLM real, anterior al cambio de redacción (14/12/2026, `google_genai:gemini-3.6-flash`): 16/16 tests y las 2 muestras con el resultado esperado. Detectó el Dormitorio 2 a 2,25 m y el estar-comedor bajo viga a 1,95 m, y dejó el altillo bajo techumbre inclinada como punto a verificar.
 
 ### Con un LLM real
 

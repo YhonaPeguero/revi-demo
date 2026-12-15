@@ -1,5 +1,5 @@
 from revi_demo.graph import build_review_graph
-from revi_demo.llm import MockLLM, Redaccion
+from revi_demo.llm import MockLLM
 from revi_demo.models import DocumentoExpediente, Hallazgo
 
 
@@ -30,14 +30,26 @@ def test_documento_sin_recintos_no_es_evaluable():
     assert revisar("Memoria sin cuadro de recintos.")["acta"].resultado == "no_evaluable"
 
 
-class LLMQueInventa(MockLLM):
-    """Simula un LLM que alucina datos en su redacción."""
-
-    def draft(self, h: Hallazgo) -> Redaccion:
-        return Redaccion(incumplimiento="x", fundamento="Art. 9.9.9", correccion="y")
+class ExtractorSinRedaccion(MockLLM):
+  def draft(self, h: Hallazgo):
+    raise AssertionError("El acta no debe solicitar redacción libre al modelo")
 
 
-def test_recinto_y_articulo_no_dependen_del_llm(eett_no_cumple):
-    obs = revisar(eett_no_cumple, LLMQueInventa())["acta"].observaciones
-    assert {o.articulo for o in obs} == {"Art. 4.1.1 OGUC"}
-    assert [o.recinto for o in obs] == ["Estar-comedor", "Dormitorio 2"]
+def test_acta_no_delega_la_redaccion_al_modelo(eett_no_cumple):
+  acta = revisar(eett_no_cumple, ExtractorSinRedaccion())["acta"]
+  assert [o.recinto for o in acta.observaciones] == ["Estar-comedor", "Dormitorio 2"]
+  assert {o.articulo for o in acta.observaciones} == {"Art. 4.1.1 OGUC"}
+
+
+def test_fundamentos_y_medidas_en_json_y_texto(eett_no_cumple):
+  acta = revisar(eett_no_cumple)["acta"]
+  esperados = [
+    ("altura libre bajo vigas o instalaciones horizontales", "1,95 m", "2,00 m"),
+    ("altura de piso a cielo", "2,25 m", "2,30 m"),
+  ]
+  for obs, (requisito, medida, minimo) in zip(acta.model_dump()["observaciones"], esperados, strict=True):
+    fundamento = f"El Art. 4.1.1 OGUC exige para locales habitables una {requisito} mínima de {minimo}."
+    assert obs["fundamento"] == fundamento
+    assert medida in obs["incumplimiento"]
+    assert minimo in obs["correccion"]
+    assert f"Fundamento: {fundamento}" in acta.texto

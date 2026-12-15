@@ -6,6 +6,7 @@ from langgraph.graph import END, START, StateGraph
 
 from revi_demo.llm import LLMBackend
 from revi_demo.models import Acta, DocumentoExpediente, Hallazgo, Observacion, Recinto, TipoRecinto
+from revi_demo.redaccion import redactar_observacion
 from revi_demo.rules import oguc_4_1_1
 
 
@@ -27,11 +28,9 @@ def build_review_graph(llm: LLMBackend):
         return {"hallazgos": resultado.hallazgos, "advertencias": resultado.advertencias}
 
     def redactar(state: ReviewState) -> ReviewState:
-        observaciones = []
-        for i, h in enumerate(state["hallazgos"], start=1):
-            texto = llm.draft(h)
-            # Recinto y artículo salen del hallazgo, no del LLM.
-            observaciones.append(Observacion(numero=i, recinto=h.recinto, articulo=h.articulo, **texto.model_dump()))
+        observaciones = [
+          redactar_observacion(i, h) for i, h in enumerate(state["hallazgos"], start=1)
+        ]
         return {"observaciones": observaciones}
 
     def armar_acta(state: ReviewState) -> ReviewState:
